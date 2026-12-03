@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+drop your english audio file here/
+your marathi audio file here/
+output/
+*_marathi.*

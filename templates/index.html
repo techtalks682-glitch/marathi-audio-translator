@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marathi Audio Translator</title>
+<style>
+  :root {
+    --bg: #f6f3ee; --card: #ffffff; --ink: #1f1b16; --muted: #6f675d;
+    --line: #e2dbd0; --accent: #c2410c; --accent-ink: #ffffff; --soft: #fdf1e7;
+    --error: #b91c1c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17140f; --card: #211d17; --ink: #f1ebe2; --muted: #a59b8d;
+      --line: #383127; --accent: #f97316; --accent-ink: #1a1108; --soft: #2c2218;
+      --error: #f87171;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 48px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 28px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 14px; padding: 24px; margin-bottom: 18px;
+  }
+  #drop {
+    border: 2px dashed var(--line); border-radius: 12px; padding: 34px 16px;
+    text-align: center; cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  #drop:hover, #drop.over, #drop:focus-visible { border-color: var(--accent); background: var(--soft); outline: none; }
+  #drop strong { display: block; font-size: 17px; }
+  #drop span { color: var(--muted); font-size: 14px; }
+  #drop .picked { color: var(--accent); font-weight: 600; word-break: break-all; }
+  .row { display: flex; gap: 16px; margin-top: 18px; flex-wrap: wrap; }
+  .row label { flex: 1 1 200px; font-size: 14px; color: var(--muted); }
+  select {
+    display: block; width: 100%; margin-top: 6px; padding: 10px 12px; font-size: 15px;
+    color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 9px;
+  }
+  button, .btn {
+    display: inline-block; border: 0; border-radius: 10px; padding: 12px 20px;
+    font-size: 16px; font-weight: 600; cursor: pointer; text-decoration: none;
+    background: var(--accent); color: var(--accent-ink);
+  }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  #go { width: 100%; margin-top: 20px; }
+  .bar { height: 10px; background: var(--line); border-radius: 99px; overflow: hidden; margin: 12px 0 6px; }
+  .bar div { height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+  .stage { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+  .error { color: var(--error); font-weight: 600; }
+  audio { width: 100%; margin: 14px 0; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 20px 0 6px; }
+  .text {
+    background: var(--soft); border-radius: 10px; padding: 12px 14px;
+    max-height: 200px; overflow: auto; white-space: pre-wrap; font-size: 15px;
+  }
+  .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .link { background: none; color: var(--accent); padding: 12px 4px; }
+  .note { font-size: 13px; color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Marathi Audio Translator</h1>
+  <p class="sub">Upload English audio. Get the same file type back, spoken in Marathi.</p>
+
+  <form class="card" id="form">
+    <div id="drop" tabindex="0" role="button" aria-label="Choose an audio file">
+      <strong id="dropTitle">Drop an audio file here</strong>
+      <span id="dropHint">or click to browse. MP3, WAV, M4A, AAC, OGG, OPUS, FLAC, WMA, AIFF, AMR and more</span>
+    </div>
+    <input type="file" id="file" accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.oga,.opus,.flac,.wma,.aiff,.aif,.amr,.3gp,.ac3,.mp2,.caf,.au,.mka,.webm,.mp4,.m4b" hidden>
+    <div class="row">
+      <label>Marathi voice
+        <select id="voice">
+          <option value="female">Female</option>
+          <option value="male">Male</option>
+        </select>
+      </label>
+      <label>Transcription accuracy
+        <select id="model">
+          <option value="base">Fast</option>
+          <option value="small" selected>Balanced</option>
+          <option value="medium">Most accurate (slow)</option>
+        </select>
+      </label>
+    </div>
+    <button id="go" type="submit" disabled>Translate to Marathi</button>
+  </form>
+
+  {% if inbox %}
+  <p class="note" id="folderNote">You can also skip this page: put a file in the folder <b>{{ inbox }}</b> and the Marathi version appears in <b>{{ outbox }}</b> while the app is running.</p>
+  {% endif %}
+
+  <section class="card" id="progress" hidden>
+    <h2>Working on it</h2>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="stage"><span id="stage">Uploading</span><span id="pct">0%</span></div>
+    <p class="note" id="firstRun">Long recordings take a while. Keep this page open until it finishes.</p>
+  </section>
+
+  <section class="card" id="failed" hidden>
+    <p class="error" id="errorText"></p>
+    <button type="button" class="again">Try again</button>
+  </section>
+
+  <section class="card" id="result" hidden>
+    <h2>Your Marathi audio is ready</h2>
+    <audio id="player" controls></audio>
+    <p class="note" id="noPlay" hidden>Your browser cannot preview this file type, but the download will work in a media player.</p>
+    <div class="actions">
+      <a class="btn" id="download">Download</a>
+      <button type="button" class="link again">Translate another file</button>
+    </div>
+    <h3>Marathi translation</h3>
+    <div class="text" id="marathi" lang="mr"></div>
+    <h3>English transcript</h3>
+    <div class="text" id="english"></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const drop = $('drop'), fileInput = $('file'), go = $('go');
+let file = null, timer = null;
+
+function pick(f) {
+  if (!f) return;
+  file = f;
+  $('dropTitle').innerHTML = '';
+  const name = document.createElement('span');
+  name.className = 'picked';
+  name.textContent = f.name;
+  $('dropTitle').appendChild(name);
+  $('dropHint').textContent = (f.size / 1048576).toFixed(1) + ' MB. Click to choose a different file';
+  go.disabled = false;
+}
+
+drop.addEventListener('click', () => fileInput.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); } });
+fileInput.addEventListener('change', () => pick(fileInput.files[0]));
+['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => pick(e.dataTransfer.files[0]));
+
+function show(id) {
+  ['form', 'progress', 'failed', 'result'].forEach(s => $(s).hidden = s !== id);
+}
+function setProgress(stage, fraction) {
+  $('stage').textContent = stage;
+  $('pct').textContent = Math.round(fraction * 100) + '%';
+  $('fill').style.width = (fraction * 100) + '%';
+}
+function fail(message) {
+  clearInterval(timer);
+  $('errorText').textContent = message;
+  show('failed');
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!file) return;
+  show('progress');
+  setProgress('Uploading', 0);
+  const body = new FormData();
+  body.append('file', file);
+  body.append('voice', $('voice').value);
+  body.append('model', $('model').value);
+  try {
+    const res = await fetch('/api/translate', { method: 'POST', body });
+    const data = await res.json();
+    if (!res.ok) return fail(data.error || 'Upload failed.');
+    timer = setInterval(() => poll(data.job_id), 1000);
+  } catch (err) {
+    fail('Could not reach the app. Is it still running?');
+  }
+});
+
+async function poll(id) {
+  let job;
+  try {
+    const res = await fetch('/api/status/' + id);
+    job = await res.json();
+    if (!res.ok) return fail(job.error || 'Lost track of this job.');
+  } catch (err) {
+    return fail('Could not reach the app. Is it still running?');
+  }
+  if (job.status === 'error') return fail(job.error);
+  setProgress(job.stage, job.progress);
+  if (job.status === 'done') {
+    clearInterval(timer);
+    const url = '/api/download/' + id;
+    const player = $('player');
+    $('noPlay').hidden = true;
+    player.hidden = false;
+    player.onerror = () => { player.hidden = true; $('noPlay').hidden = false; };
+    player.src = url + '?inline=1';
+    $('download').href = url;
+    $('download').textContent = 'Download ' + job.filename;
+    $('marathi').textContent = job.marathi;
+    $('english').textContent = job.english;
+    show('result');
+  }
+}
+
+document.querySelectorAll('.again').forEach(b => b.addEventListener('click', () => {
+  $('player').removeAttribute('src');
+  show('form');
+}));
+</script>
+</body>
+</html>
